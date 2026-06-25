@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Sistema Nacional de Gestão Comercial (Clone CNJ)</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    /* Reset e Fonte Moderna */
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: #f4f7fa; color: #2c3e50; overflow-x: hidden; }
+
+    /* Cabeçalho */
+    .header { background-color: white; padding: 20px 40px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e1e8ed; box-shadow: 0 2px 10px rgba(0,0,0,0.02); }
+    .header h1 { color: #005b96; font-size: 24px; font-weight: 600; letter-spacing: -0.5px; }
+
+    /* Sistema de Abas (Estilo Pílula Moderno) */
+    .tabs-container { padding: 20px 40px; background: transparent; }
+    .tabs { display: flex; gap: 15px; list-style: none; }
+    .tab { background: #e2e8f0; color: #64748b; padding: 10px 25px; font-size: 15px; font-weight: 600; cursor: pointer; border-radius: 30px; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); border: 2px solid transparent; }
+    .tab:hover { background: #cbd5e1; transform: translateY(-2px); }
+    .tab.active { background: #005b96; color: white; box-shadow: 0 4px 15px rgba(0, 91, 150, 0.3); transform: translateY(-2px); }
+
+    /* KPIs Premium */
+    .kpi-section { display: flex; gap: 25px; padding: 0 40px 25px; justify-content: flex-start; }
+    .kpi-box { background: white; padding: 30px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); flex: 1; max-width: 400px; transition: transform 0.3s ease, box-shadow 0.3s ease; border-left: 6px solid #005b96; position: relative; overflow: hidden; }
+    .kpi-box:hover { transform: translateY(-5px); box-shadow: 0 8px 25px rgba(0, 91, 150, 0.1); }
+    .kpi-box h3 { font-size: 13px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 8px; font-weight: 700; }
+    .kpi-box p { font-size: 42px; color: #0f172a; font-weight: 800; letter-spacing: -1px; }
+
+    /* Efeito de brilho no fundo do KPI */
+    .kpi-box::after { content: ''; position: absolute; top: 0; right: 0; width: 150px; height: 100%; background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(248, 250, 252, 0.8) 100%); pointer-events: none; }
+
+    /* Grid de Cards */
+    .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; padding: 0 40px 40px; }
+    .card { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); transition: transform 0.3s ease, box-shadow 0.3s ease; animation: fadeIn 0.6s ease-out backwards; }
+    .card:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,0.08); }
+    .card-header { font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 20px; border-bottom: 2px solid #f1f5f9; padding-bottom: 12px; }
+
+    #mapa { height: 300px; width: 100%; background: #e2e8f0; border-radius: 8px; z-index: 1; }
+    .chart-container { position: relative; height: 280px; width: 100%; }
+
+    .span-2 { grid-column: span 2; }
+    .span-3 { grid-column: span 3; }
+
+    /* Tabela Estilizada */
+    table { width: 100%; border-collapse: separate; border-spacing: 0 8px; font-size: 14px; }
+    th { color: #64748b; font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: 0.5px; padding: 0 12px 8px; border-bottom: 2px solid #f1f5f9; }
+    td { background: #f8fafc; padding: 15px 12px; color: #334155; }
+    tr td:first-child { border-radius: 8px 0 0 8px; font-weight: 500; }
+    tr td:last-child { border-radius: 0 8px 8px 0; font-weight: 700; color: #005b96; }
+    tr:hover td { background: #f1f5f9; cursor: default; }
+
+    /* Loader com Desfoque (Blur) */
+    #loader { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.7); backdrop-filter: blur(5px); z-index: 9999; justify-content: center; align-items: center; flex-direction: column; }
+    .spinner { border: 4px solid #e2e8f0; border-top: 4px solid #005b96; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; }
+
+    /* Animações Keyframes */
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Efeito cascata na entrada dos cards */
+    .card:nth-child(1) { animation-delay: 0.1s; }
+    .card:nth-child(2) { animation-delay: 0.2s; }
+    .card:nth-child(3) { animation-delay: 0.3s; }
+    .card:nth-child(4) { animation-delay: 0.4s; }
+    .card:nth-child(5) { animation-delay: 0.5s; }
+  </style>
+</head>
+<body>
+
+<div id="loader"><div class="spinner"></div></div>
+
+<div id="breadcrumb-container" style="padding: 10px 40px; background: transparent; display: flex; gap: 10px; min-height: 40px; justify-content: flex-end;"></div>
+
+<div class="tabs-container">
+  <ul class="tabs">
+    <li class="tab active" onclick="filtrarPainel('TODAS', this)">Visão Geral</li>
+    <li class="tab" onclick="filtrarPainel('Filial Norte', this)">Norte</li>
+    <li class="tab" onclick="filtrarPainel('Filial Sul', this)">Sul</li>
+    <li class="tab" onclick="filtrarPainel('Filial Leste', this)">Leste</li>
+  </ul>
+</div>
+
+<div class="kpi-section">
+  <div class="kpi-box">
+    <h3>Receita Total</h3>
+    <p id="kpiReceita">R$ 0,00</p>
+  </div>
+  <div class="kpi-box" style="border-left-color: #10b981;">
+    <h3>Comissões Geradas</h3>
+    <p id="kpiComissao">R$ 0,00</p>
+  </div>
+</div>
+
+<div class="dashboard-grid">
+  <div class="card">
+    <div class="card-header">Vendas cadastradas por região</div>
+    <div id="mapa"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">Desempenho por Filial</div>
+    <table>
+      <thead><tr><th>Filial</th><th>Operações</th></tr></thead>
+      <tbody id="tabelaFiliais"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-header">Top Produtos (Simulado)</div>
+    <div class="chart-container"><canvas id="graficoTop"></canvas></div>
+  </div>
+
+  <div class="card span-2">
+    <div class="card-header">Evolução de Receita (Simulado)</div>
+    <div class="chart-container"><canvas id="graficoEvolucao"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">Distribuição por Categoria</div>
+    <div class="chart-container"><canvas id="graficoRosca"></canvas></div>
+  </div>
+</div>
+
+<script>
+  // Variáveis de controle globais
+  let chartRosca = null;
+  let chartTop = null;
+  let chartEvolucao = null;
+  let mapaLeaflet = null;
+
+  async function atualizarPainel(filial = 'TODAS') {
+      const loader = document.getElementById('loader');
+      if (loader) loader.style.display = 'flex';
+
+      const url = (filial === 'TODAS') ? '/api/dashboard/vendas' : `/api/dashboard/vendas/filial/${filial}`;
+
+      try {
+          const resposta = await fetch(url);
+          const dados = await resposta.json();
+
+          // Cálculos de KPI
+          const totalVendas = dados.reduce((soma, item) => soma + (item.valorVenda || item.valor || 0), 0);
+          const totalComissao = dados.reduce((soma, item) => soma + (item.valorComissao || item.comissao || 0), 0);
+
+          const campoReceita = document.getElementById('kpiReceita');
+          if(campoReceita) campoReceita.innerText = totalVendas.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+
+          const campoComissao = document.getElementById('kpiComissao');
+          if(campoComissao) campoComissao.innerText = totalComissao.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+
+          atualizarBreadcrumbs(filial);
+
+          // Refaz a animação dos cards ao atualizar os dados
+          document.querySelectorAll('.card').forEach(card => {
+              card.style.animation = 'none';
+              card.offsetHeight; // Trigger reflow
+              card.style.animation = null;
+          });
+
+          desenharTabela(dados);
+          desenharGraficoRosca(dados);
+          desenharGraficoTop();
+          desenharGraficoEvolucao();
+          desenharMapa();
+
+      } catch (e) {
+          console.error("ERRO DE CONEXÃO:", e);
+      } finally {
+          if (loader) loader.style.display = 'none';
+      }
+  }
+
+  function desenharTabela(dados) {
+      const tbody = document.getElementById('tabelaFiliais');
+      if (!tbody) return;
+
+      const contagem = {};
+      dados.forEach(item => {
+          const f = item.filial || 'Não Informada';
+          contagem[f] = (contagem[f] || 0) + 1;
+      });
+
+      tbody.innerHTML = '';
+      for (const [filial, qtd] of Object.entries(contagem)) {
+          tbody.innerHTML += `<tr><td>${filial}</td><td>${qtd}</td></tr>`;
+      }
+  }
+
+  function desenharGraficoRosca(dados) {
+      const contagemCategorias = {};
+      dados.forEach(item => {
+          const cat = item.categoria || 'Sem Categoria';
+          contagemCategorias[cat] = (contagemCategorias[cat] || 0) + 1;
+      });
+
+      const ctx = document.getElementById('graficoRosca');
+      if(ctx) {
+          if(chartRosca) chartRosca.destroy();
+          chartRosca = new Chart(ctx, {
+              type: 'doughnut',
+              data: {
+                  labels: Object.keys(contagemCategorias),
+                  datasets: [{
+                      data: Object.values(contagemCategorias),
+                      backgroundColor: ['#005b96', '#3b82f6', '#94a3b8', '#1e293b'],
+                      borderWidth: 0,
+                      hoverOffset: 10
+                  }]
+              },
+              options: {
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  cutout: '70%',
+                  plugins: { legend: { position: 'bottom' } }
+              }
+          });
+      }
+  }
+
+  function desenharGraficoTop() {
+      const ctx = document.getElementById('graficoTop');
+      if(ctx) {
+          if(chartTop) chartTop.destroy();
+          chartTop = new Chart(ctx, {
+              type: 'bar',
+              data: {
+                  labels: ['Smartphone', 'Notebook', 'Cadeira', 'Mesa'],
+                  datasets: [{
+                      label: 'Unidades Vendidas',
+                      data: [12, 19, 3, 5],
+                      backgroundColor: '#3b82f6',
+                      borderRadius: 6
+                  }]
+              },
+              options: {
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: { legend: { display: false } },
+                  scales: { y: { beginAtZero: true, grid: { display: false } }, x: { grid: { display: false } } }
+              }
+          });
+      }
+  }
+
+  function desenharGraficoEvolucao() {
+      const ctx = document.getElementById('graficoEvolucao');
+      if(ctx) {
+          if(chartEvolucao) chartEvolucao.destroy();
+
+          // Criando um gradiente para a linha
+          const gradient = ctx.getContext('2d').createLinearGradient(0, 0, 0, 300);
+          gradient.addColorStop(0, 'rgba(0, 91, 150, 0.4)');
+          gradient.addColorStop(1, 'rgba(0, 91, 150, 0.0)');
+
+          chartEvolucao = new Chart(ctx, {
+              type: 'line',
+              data: {
+                  labels: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun'],
+                  datasets: [{
+                      label: 'Receita (R$)',
+                      data: [15000, 22000, 18000, 29000, 31000, 36200],
+                      borderColor: '#005b96',
+                      backgroundColor: gradient,
+                      borderWidth: 3,
+                      fill: true,
+                      tension: 0.4,
+                      pointBackgroundColor: '#fff',
+                      pointBorderColor: '#005b96',
+                      pointBorderWidth: 2,
+                      pointRadius: 5,
+                      pointHoverRadius: 7
+                  }]
+              },
+              options: {
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: { legend: { display: false } },
+                  scales: { y: { grid: { borderDash: [5, 5] } }, x: { grid: { display: false } } },
+                  interaction: { intersect: false, mode: 'index' }
+              }
+          });
+      }
+  }
+
+  function desenharMapa() {
+      const divMapa = document.getElementById('mapa');
+      if (!divMapa) return;
+
+      if (mapaLeaflet !== null) {
+          mapaLeaflet.remove();
+      }
+
+      mapaLeaflet = L.map('mapa').setView([-15.7801, -47.9292], 4);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+          attribution: '© OpenStreetMap & CARTO'
+      }).addTo(mapaLeaflet);
+  }
+
+  function filtrarPainel(filial, el) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      el.classList.add('active');
+      atualizarPainel(filial);
+  }
+
+  function atualizarBreadcrumbs(filtro) {
+      const container = document.getElementById('breadcrumb-container');
+      if(container) {
+          container.innerHTML = (filtro !== 'TODAS')
+            ? `<span style="background: #e2e8f0; color: #475569; padding: 6px 15px; border-radius: 20px; font-size: 13px; font-weight: 600;">Filtro Ativo: <span style="color:#005b96;">${filtro}</span></span>`
+            : '';
+      }
+  }
+
+  atualizarPainel('TODAS');
+</script>
+</body>
+</html>
